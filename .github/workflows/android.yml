@@ -19,7 +19,7 @@ jobs:
       - name: SDK Android (préinstallé sur le runner)
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"; yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" >/dev/null 2>&1 || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" >/dev/null 2>&1 || true
       - name: Dépendances + projet Android
         run: |
           npm install
@@ -30,7 +30,7 @@ jobs:
         run: |
           sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
           sed -i 's/<string name="app_name">Cielo<\/string>/<string name="app_name">Cielo Montréal<\/string>/; s/<string name="title_activity_main">Cielo<\/string>/<string name="title_activity_main">Cielo Montréal<\/string>/' android/app/src/main/res/values/strings.xml
-          sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 24/; s/compileSdkVersion = [0-9]*/compileSdkVersion = 35/; s/targetSdkVersion = [0-9]*/targetSdkVersion = 35/' android/variables.gradle
+          sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 24/; s/compileSdkVersion = [0-9]*/compileSdkVersion = 36/; s/targetSdkVersion = [0-9]*/targetSdkVersion = 36/' android/variables.gradle
           cat android/variables.gradle | head -6
           grep -n 'version' android/app/build.gradle | head -3
       - name: Clé de signature (si configurée)
