@@ -509,3 +509,4 @@ td:hover .cellule .quart ~ .ajout, .cellule .quart ~ .ajout:focus-visible { opac
 .heures-dispo input { font-size: 16px; padding: 4px 6px; border: 1px solid var(--ligne-forte); border-radius: 6px; }
 .sel-dispo { font-size: 15px; padding: 6px 8px; border: 1px solid var(--ligne-forte); border-radius: 6px; background: var(--surface); max-width: 100%; }
 .heures-dispo[hidden], [hidden] { display: none !important; }
+.grille-dispos tr.exception td { background: var(--fond); }

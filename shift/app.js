@@ -813,14 +813,14 @@ async function vueHoraire(el) {
     q(sb.rpc("rapport_journalier", { p_etab: etat.etabId, p_du: lun, p_au: dim })),
   ]);
   const [dispos, conges] = await Promise.all([
-    q(sb.from("disponibilites").select("employe_id, jour_semaine, statut, debut, fin").eq("etablissement_id", etat.etabId)),
+    q(sb.from("disponibilites").select("employe_id, semaine, jour_semaine, statut, debut, fin").eq("etablissement_id", etat.etabId).or(`semaine.is.null,semaine.eq.${lun}`)),
     q(sb.from("conges").select("employe_id, du, au, statut, motif").eq("etablissement_id", etat.etabId).in("statut", ["attente", "approuve"]).lte("du", dim).gte("au", lun)),
   ]);
   const marque = (eid, j) => {
     const c = conges.find((x) => x.employe_id === eid && x.du <= j && x.au >= j);
     if (c) return `<span class="marque-dispo ${c.statut === "approuve" ? "conge" : "attente"}">${c.statut === "approuve" ? "Congé" : "Congé demandé"}</span>`;
     const js = ((new Date(j + "T12:00:00").getDay() + 6) % 7) + 1;
-    const d = dispos.find((x) => x.employe_id === eid && x.jour_semaine === js);
+    const d = dispos.find((x) => x.employe_id === eid && x.semaine === lun && x.jour_semaine === js) || dispos.find((x) => x.employe_id === eid && !x.semaine && x.jour_semaine === js);
     if (!d || d.statut === "dispo") return "";
     return d.statut === "indispo" ? `<span class="marque-dispo indispo">Indisponible</span>` : `<span class="marque-dispo partiel">Dispo ${hTexte(d.debut)}–${hTexte(d.fin)}</span>`;
   };
@@ -989,6 +989,18 @@ function formDispos(dispos) {
 function brancherDispos(box) {
   box.querySelectorAll(".sel-dispo").forEach((s) => s.addEventListener("change", () => { s.parentElement.querySelector(".heures-dispo").hidden = s.value !== "partiel"; }));
 }
+async function sauverDispos(box, employeId, semaine) {
+  const lignes = lireDispos(box, employeId).map((l) => ({ ...l, semaine: semaine || null }));
+  let del = sb.from("disponibilites").delete().eq("employe_id", employeId);
+  del = semaine ? del.eq("semaine", semaine) : del.is("semaine", null);
+  await q(del);
+  await q(sb.from("disponibilites").insert(lignes));
+}
+function choixSemaine(id, valeur) {
+  const l0 = lundi(aujourdhui());
+  const opts = [...Array(8)].map((_, i) => ajouterJours(l0, 7 * i));
+  return `<div class="champ"><label for="${id}">S'applique à</label><select id="${id}"><option value="">Chaque semaine (dispos habituelles)</option>${opts.map((w) => `<option value="${w}" ${w === valeur ? "selected" : ""}>Seulement la semaine du ${dateTexte(w, { day: "numeric", month: "long" })}</option>`).join("")}</select></div>`;
+}
 function lireDispos(box, employeId) {
   return [...box.querySelectorAll("tr[data-js]")].map((tr) => {
     const st = tr.querySelector(".sel-dispo").value;
@@ -1000,7 +1012,7 @@ function lireDispos(box, employeId) {
 async function vueDisposGestion(el) {
   const [employes, dispos, conges] = await Promise.all([
     chargerEmployes(),
-    q(sb.from("disponibilites").select("*").eq("etablissement_id", etat.etabId)),
+    q(sb.from("disponibilites").select("*").eq("etablissement_id", etat.etabId).or(`semaine.is.null,semaine.gte.${lundi(aujourdhui())}`)),
     q(sb.from("conges").select("*").eq("etablissement_id", etat.etabId).gte("au", ajouterJours(aujourdhui(), -60)).order("du")),
   ]);
   const parId = Object.fromEntries(employes.map((e) => [e.id, e]));
@@ -1022,9 +1034,9 @@ async function vueDisposGestion(el) {
     <section class="panneau"><div class="entete-panneau"><h2>Disponibilités de l'équipe</h2><span class="petit pale">Clique sur un employé pour modifier</span></div>
       <div class="defile"><table class="tableau grille-dispos"><thead><tr><th>Employé</th>${JOURS_SEM.map((j) => `<th>${j.slice(0, 3)}.</th>`).join("")}</tr></thead>
       <tbody>${employes.map((e) => `<tr class="cliquable" data-emp="${e.id}"><td><div class="personne"><span class="avatar">${initiales(e.prenom, e.nom)}</span><div class="nom">${esc(nomComplet(e))}</div></div></td>${JOURS_SEM.map((_, i) => {
-        const d = dispos.find((x) => x.employe_id === e.id && x.jour_semaine === i + 1);
+        const d = dispos.find((x) => x.employe_id === e.id && !x.semaine && x.jour_semaine === i + 1);
         return `<td class="dispo-${d ? d.statut : "vide"}">${d ? esc(texteDispo(d)) : "—"}</td>`;
-      }).join("")}</tr>`).join("")}</tbody></table></div>
+      }).join("")}</tr>${[...new Set(dispos.filter((x) => x.employe_id === e.id && x.semaine).map((x) => x.semaine))].sort().map((w) => `<tr class="exception" data-emp="${e.id}" data-sem="${w}"><td class="petit doux" style="padding-left:54px">Semaine du ${esc(dateTexte(w, { day: "numeric", month: "short" }))}</td>${JOURS_SEM.map((_, i) => { const d = dispos.find((x) => x.employe_id === e.id && x.semaine === w && x.jour_semaine === i + 1); return `<td class="dispo-${d ? d.statut : "vide"}">${d ? esc(texteDispo(d)) : "—"}</td>`; }).join("")}</tr>`).join("")}`).join("")}</tbody></table></div>
       <p class="petit pale" style="margin:10px 0 0">« — » : l'employé n'a pas encore donné ses disponibilités. Les indisponibilités et les congés s'affichent aussi dans l'horaire.</p>
     </section>`;
   el.querySelectorAll("[data-dec]").forEach((b) => b.addEventListener("click", async () => {
@@ -1035,11 +1047,13 @@ async function vueDisposGestion(el) {
   }));
   el.querySelectorAll("[data-emp]").forEach((tr) => tr.addEventListener("click", () => {
     const e = parId[tr.dataset.emp];
-    ouvrirModale(`${enteteModale(`Disponibilités de ${esc(nomComplet(e))}`)}<div id="fd">${formDispos(dispos.filter((x) => x.employe_id === e.id))}</div>
+    const de = (w) => dispos.filter((x) => x.employe_id === e.id && (x.semaine || "") === (w || ""));
+    ouvrirModale(`${enteteModale(`Disponibilités de ${esc(nomComplet(e))}`)}${choixSemaine("sem-d", tr.dataset.sem || "")}<div id="fd">${formDispos(de(tr.dataset.sem))}</div>
       <div class="pied-modale"><button class="btn" data-fermer>Annuler</button><button class="btn btn-principal" data-ok>Enregistrer</button></div>`, (b, fermer) => {
       brancherDispos(b);
+      b.querySelector("#sem-d").addEventListener("change", (ev) => { b.querySelector("#fd").innerHTML = formDispos(de(ev.target.value)); brancherDispos(b); });
       b.querySelector("[data-ok]").addEventListener("click", async () => {
-        try { await q(sb.from("disponibilites").upsert(lireDispos(b, e.id), { onConflict: "employe_id,jour_semaine" })); fermer(); toast("Disponibilités enregistrées."); vueDisposGestion(el); } catch (err) { erreur(err); }
+        try { await sauverDispos(b, e.id, b.querySelector("#sem-d").value); fermer(); toast("Disponibilités enregistrées."); vueDisposGestion(el); } catch (err) { erreur(err); }
       });
     });
   }));
@@ -1077,7 +1091,7 @@ async function vueMesDispos(el) {
   const moi = etabCourant()?.employe_id;
   if (!moi) { el.innerHTML = `<div class="vide"><strong>Ton compte n'est pas encore relié à une fiche d'employé.</strong>Demande à ton gérant.</div>`; return; }
   const [dispos, conges] = await Promise.all([
-    q(sb.from("disponibilites").select("*").eq("employe_id", moi)),
+    q(sb.from("disponibilites").select("*").eq("employe_id", moi).or(`semaine.is.null,semaine.gte.${lundi(aujourdhui())}`)),
     q(sb.from("conges").select("*").eq("employe_id", moi).order("du", { ascending: false }).limit(30)),
   ]);
   el.innerHTML = `
@@ -1085,7 +1099,8 @@ async function vueMesDispos(el) {
       <div class="actions"><button class="btn btn-principal" data-conge>${ICONES.plus}Demander un congé</button></div></div>
     <div class="grille-2">
       <section class="panneau"><h2>Mes disponibilités</h2><p class="petit doux" style="margin-top:-4px">Pour chaque semaine, en général. Ton gérant les voit en préparant l'horaire.</p>
-        <div id="fd">${formDispos(dispos)}</div>
+        ${choixSemaine("sem-m", "")}
+        <div id="fd">${formDispos(dispos.filter((x) => !x.semaine))}</div>
         <div style="margin-top:12px"><button class="btn btn-principal" data-ok>Enregistrer mes disponibilités</button></div></section>
       <section class="panneau"><h2>Mes demandes de congé</h2>
         ${conges.length ? `<table class="tableau"><tbody>${conges.map((c) => { const [lib, cl] = STATUTS_C[c.statut]; return `<tr><td><strong>${esc(plageConge(c))}</strong><div class="petit pale">${esc(MOTIFS[c.motif])}${c.journee ? "" : ` · ${hTexte(c.debut)} – ${hTexte(c.fin)}`}${c.note ? " · " + esc(c.note) : ""}</div></td><td class="d"><span class="pastille ${cl}">${lib}</span>${c.statut === "attente" ? ` <button class="lien-btn petit" data-annuler="${c.id}">Annuler</button>` : ""}</td></tr>`; }).join("")}</tbody></table>`
@@ -1093,8 +1108,9 @@ async function vueMesDispos(el) {
       </section>
     </div>`;
   brancherDispos(el);
+  el.querySelector("#sem-m").addEventListener("change", (ev) => { el.querySelector("#fd").innerHTML = formDispos(dispos.filter((x) => (x.semaine || "") === ev.target.value)); brancherDispos(el); });
   el.querySelector("[data-ok]").addEventListener("click", async () => {
-    try { await q(sb.from("disponibilites").upsert(lireDispos(el, moi), { onConflict: "employe_id,jour_semaine" })); toast("Disponibilités enregistrées."); } catch (e) { erreur(e); }
+    try { await sauverDispos(el, moi, el.querySelector("#sem-m").value); toast("Disponibilités enregistrées."); vueMesDispos(el); } catch (e) { erreur(e); }
   });
   el.querySelector("[data-conge]").addEventListener("click", () => modaleConge([], moi, () => vueMesDispos(el)));
   el.querySelectorAll("[data-annuler]").forEach((b) => b.addEventListener("click", async () => {
