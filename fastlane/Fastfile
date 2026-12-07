@@ -10,6 +10,10 @@ platform :ios do
       Spaceship::ConnectAPI::BundleId.create(name: "Boreal Shift", platform: "IOS", identifier: app_id)
       UI.success("App ID #{app_id} créé")
     end
+    # Anciens certificats de distribution inutilisables (clé perdue avec le Mac jetable) : révoqués avec l'accord d'Adil (7 déc. 2026)
+    Spaceship::ConnectAPI::Certificate.all.select { |c| %w[DISTRIBUTION IOS_DISTRIBUTION].include?(c.certificate_type) }.each do |c|
+      begin; c.delete!; UI.message("Certificat #{c.id} révoqué"); rescue => e; UI.important(e.message); end
+    end
     create_keychain(name: "ci", password: "ci", default_keychain: true, unlock: true, timeout: 3600, add_to_search_list: true)
     get_certificates(development: false, generate_apple_certs: true, api_key: api_key, keychain_path: File.expand_path("~/Library/Keychains/ci-db"), keychain_password: "ci")
     get_provisioning_profile(app_identifier: app_id, api_key: api_key, force: true, filename: "shift_appstore.mobileprovision")
