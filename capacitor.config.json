@@ -1,0 +1,8 @@
+{
+  "appId": "ca.boreal.shift",
+  "appName": "Boréal Shift",
+  "webDir": "www",
+  "server": { "url": "https://shift.cielomontreal.ca/", "allowNavigation": ["shift.cielomontreal.ca", "*.supabase.co"] },
+  "ios": { "contentInset": "never", "backgroundColor": "#0B1630", "limitsNavigationsToAppBoundDomains": false },
+  "plugins": { "SplashScreen": { "launchShowDuration": 900, "launchAutoHide": true, "backgroundColor": "#0B1630", "showSpinner": false } }
+}

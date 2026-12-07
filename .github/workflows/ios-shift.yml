@@ -1,0 +1,57 @@
+name: Boréal Shift iOS → TestFlight
+on:
+  workflow_dispatch:
+  push:
+    branches: [boreal-shift]
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Xcode 26
+        run: |
+          if xcodebuild -version | grep -qE "Xcode (26|27)"; then exit 0; fi
+          X=$( (ls -d /Applications/Xcode_26*.app /Applications/Xcode-26*.app 2>/dev/null || true) | sort -V | tail -1)
+          [ -n "$X" ] && sudo xcode-select -s "$X"; xcodebuild -version
+      - name: Projet iOS
+        run: |
+          npm install
+          npx cap add ios --packagemanager CocoaPods
+          npx @capacitor/assets generate --ios --iconBackgroundColor '#0B1630' --iconBackgroundColorDark '#0B1630' --splashBackgroundColor '#0B1630' --splashBackgroundColorDark '#0B1630'
+          npx cap sync ios
+      - name: Réglages de l'app
+        run: |
+          P=ios/App/App/Info.plist; B=/usr/libexec/PlistBuddy
+          $B -c "Set :CFBundleVersion ${{ github.run_number }}" $P
+          $B -c "Set :CFBundleDisplayName Boréal Shift" $P || $B -c "Add :CFBundleDisplayName string Boréal Shift" $P
+          $B -c "Add :ITSAppUsesNonExemptEncryption bool false" $P || true
+          $B -c "Add :NSCameraUsageDescription string La caméra sert à prendre la photo de pointage à la borne." $P || true
+          $B -c "Add :NSLocationWhenInUseUsageDescription string La position confirme que tu pointes au restaurant." $P || true
+          $B -c "Add :NSPhotoLibraryUsageDescription string Pour joindre une photo à un message." $P || true
+          sed -i '' 's/DEVELOPMENT_TEAM = "";/DEVELOPMENT_TEAM = 9HG344VX7Z;/g' ios/App/App.xcodeproj/project.pbxproj
+      - name: Clé App Store Connect
+        env: { ASC_KEY_P8: "${{ secrets.ASC_KEY_P8 }}", ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}" }
+        run: |
+          mkdir -p ~/private_keys
+          python3 - <<'PY'
+          import os,re,base64,textwrap
+          raw=os.environ['ASC_KEY_P8'].strip()
+          body=re.sub(r'\s+','',re.sub(r'-----(BEGIN|END)[^-]*-----','',raw))
+          if not body.startswith('MIG'):
+              try: body=re.sub(r'\s+','',re.sub(r'-----(BEGIN|END)[^-]*-----','',base64.b64decode(body).decode()))
+              except Exception: pass
+          pem='-----BEGIN PRIVATE KEY-----\n'+'\n'.join(textwrap.wrap(body,64))+'\n-----END PRIVATE KEY-----\n'
+          open(os.path.expanduser('~/private_keys/AuthKey_'+os.environ['ASC_KEY_ID']+'.p8'),'w').write(pem)
+          PY
+      - name: Compilation + TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: /Users/runner/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          FASTLANE_SKIP_UPDATE_CHECK: "1"
+        run: fastlane ios shift
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: boreal-shift-ipa, path: build, if-no-files-found: ignore }

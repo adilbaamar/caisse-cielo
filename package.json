@@ -1,0 +1,4 @@
+{ "name": "boreal-shift", "version": "1.0.0", "private": true,
+  "description": "Boréal Shift — enveloppe native iOS de shift.cielomontreal.ca",
+  "dependencies": { "@capacitor/core": "^8.6.2", "@capacitor/ios": "^8.6.2", "@capacitor/splash-screen": "^8.0.2", "@capacitor/status-bar": "^8.0.4" },
+  "devDependencies": { "@capacitor/assets": "^3.0.5", "@capacitor/cli": "^8.6.2" } }
