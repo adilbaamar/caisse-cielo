@@ -14,7 +14,7 @@ env:
   SUPABASE_KEY: sb_publishable_2htyi0ipMXT2dLWAsZ2grw_GS1PtfDt
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
