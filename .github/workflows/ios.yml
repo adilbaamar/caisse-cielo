@@ -50,6 +50,9 @@ jobs:
       - name: Certificat et profil de provisionnement
         env:
           P12: ${{ secrets.P12_BASE64 }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
         run: |
           set -e
@@ -65,9 +68,28 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "" build.keychain
           security find-identity -v -p codesigning build.keychain
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          curl -sS "$SUPABASE_URL/rest/v1/pos_fichiers?select=contenu&nom=eq.Caisse_Cielo_Dev.mobileprovision&order=created_at.desc&limit=1" \
-            -H "apikey: $SUPABASE_KEY" -H "Authorization: Bearer $SUPABASE_KEY" \
-            | python3 -c "import sys,json,base64;d=json.load(sys.stdin);sys.stdout.buffer.write(base64.b64decode(d[0]['contenu']))" > profile.mobileprovision
+          # Appareils (appareils.txt : UDID<TAB>nom) enregistrés chez Apple, puis profil de développement régénéré avec tous les appareils
+          mkdir -p ~/private_keys
+          python3 - <<'PY'
+          import os,re,base64,textwrap
+          raw=os.environ['ASC_KEY_P8'].strip()
+          body=re.sub(r'\s+','',re.sub(r'-----(BEGIN|END)[^-]*-----','',raw))
+          if not body.startswith('MIG'):
+              try: body=re.sub(r'\s+','',re.sub(r'-----(BEGIN|END)[^-]*-----','',base64.b64decode(body).decode()))
+              except Exception: pass
+          pem='-----BEGIN PRIVATE KEY-----\n'+'\n'.join(textwrap.wrap(body,64))+'\n-----END PRIVATE KEY-----\n'
+          open(os.path.expanduser('~/private_keys/AuthKey_'+os.environ['ASC_KEY_ID']+'.p8'),'w').write(pem)
+          PY
+          export ASC_KEY_PATH=~/private_keys/AuthKey_$ASC_KEY_ID.p8 FASTLANE_SKIP_UPDATE_CHECK=1
+          cat > Fastfile.tap <<'RB'
+          lane :profil do
+            api_key = app_store_connect_api_key(key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], key_filepath: ENV["ASC_KEY_PATH"])
+            register_devices(devices_file: "appareils.txt", api_key: api_key) if File.exist?("appareils.txt")
+            get_provisioning_profile(development: true, force: true, include_all_certificates: true, app_identifier: "ca.cielomontreal.caisse",
+              provisioning_name: "Caisse Cielo Dev", api_key: api_key, filename: "profile.mobileprovision", output_path: ".")
+          end
+          RB
+          mkdir -p fastlane && cp Fastfile.tap fastlane/Fastfile && fastlane profil
           UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" /dev/stdin <<< "$(security cms -D -i profile.mobileprovision)")
           cp profile.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/$UUID.mobileprovision
           echo "PROFILE_UUID=$UUID" >> $GITHUB_ENV
