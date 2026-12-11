@@ -1,6 +1,6 @@
 name: iOS · Caisse Cielo (installation directe)
 on:
-  push: { branches: [main] }
+  push: { branches: [caisse-tap] }
   workflow_dispatch: {}
 permissions:
   contents: read
