@@ -84,7 +84,7 @@ jobs:
           cat > Fastfile.tap <<'RB'
           lane :profil do
             api_key = app_store_connect_api_key(key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"], key_filepath: ENV["ASC_KEY_PATH"])
-            register_devices(devices_file: "appareils.txt", api_key: api_key) if File.exist?("appareils.txt")
+            f = File.expand_path("../appareils.txt", __dir__); UI.message("appareils: #{f} #{File.exist?(f)}"); register_devices(devices_file: f, api_key: api_key) if File.exist?(f)
             get_provisioning_profile(development: true, force: true, include_all_certificates: true, app_identifier: "ca.cielomontreal.caisse",
               provisioning_name: "Caisse Cielo Dev", api_key: api_key, filename: "profile.mobileprovision", output_path: ".")
           end
