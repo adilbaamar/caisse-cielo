@@ -30,6 +30,7 @@ jobs:
           $B -c "Add :NSCameraUsageDescription string La caméra sert à prendre la photo de pointage à la borne." $P || true
           $B -c "Add :NSLocationWhenInUseUsageDescription string La position confirme que tu pointes au restaurant." $P || true
           $B -c "Add :NSPhotoLibraryUsageDescription string Pour joindre une photo à un message." $P || true
+          $B -c "Add :NSMicrophoneUsageDescription string Le micro sert à appeler les clients avec le numéro de Cielo." $P || true
           sed -i '' 's/DEVELOPMENT_TEAM = "";/DEVELOPMENT_TEAM = 9HG344VX7Z;/g' ios/App/App.xcodeproj/project.pbxproj
       - name: Clé App Store Connect
         env: { ASC_KEY_P8: "${{ secrets.ASC_KEY_P8 }}", ASC_KEY_ID: "${{ secrets.ASC_KEY_ID }}" }
